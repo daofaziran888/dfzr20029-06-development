@@ -92,6 +92,10 @@ desktop.ini
 *.pid
 *.seed
 
+# 私有故障定位与自建发布的运行期产物
+backend/runtime/
+frontend/runtime/
+
 # BEGIN LOCAL BUILD EXCLUSIONS
 **/.git/**
 **/.hg/**

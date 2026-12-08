@@ -1,0 +1,4 @@
+# 测试与本地开发依赖；运行时依赖见 requirements.txt。
+-r requirements.txt
+pytest==9.2.0
+httpx==0.29.0

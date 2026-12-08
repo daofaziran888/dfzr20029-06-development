@@ -81,3 +81,54 @@ npm run dev
 ## 工作台使用
 
 分类器在本机用带标签的反馈样本构建 TF-IDF 向量，按余弦相似度寻找邻近样本。样本不足或类别分数接近时转人工复核，复核记录会进入后续预测。无需模型密钥。
+
+## 私有故障定位（信息源管理发布）
+
+信息源页面在线上压缩脚本中报错时，维护者需要按发布版本回到原始源码位置。
+本项目把含源码的 source map 保留在**私有归档**，公开发布目录与实际静态响应中
+独立或内联映射均为零；后端用标准库实现的 VLQ 解码器做私有反查。
+
+### 发布打包（仅面向本项目自建发布物）
+
+```bash
+cd frontend
+# --banner-lines 让同一调用点在不同版本落在不同源码行，便于验收两版差异
+npm run pack:release -- --version 2026.12.08-v1 --banner-lines 1
+npm run pack:release -- --version 2026.12.08-v2 --banner-lines 4
+# 发布验收演练：脚本不带映射注释、但公开目录遗留 .map
+npm run pack:release -- --version 2026.12.08-demo --with-orphan-map
+```
+
+产物分两棵树：`public/`（无任何映射）与 `private/maps/`（含 `sourcesContent`），
+并生成 `release-manifest.json`。
+
+### 后端接口（前缀 `/api/source-locate`）
+
+| 接口 | 作用 |
+| --- | --- |
+| `POST /releases` | 登记暂存发布，归档私有映射并同步公开目录 |
+| `POST /releases/{id}/rollback` | 回滚到上一发布并恢复公开目录 |
+| `GET /releases/{id}/acceptance` | 发布验收：公开树/实测响应映射为零、私有映射在档、无孤立 `.map` |
+| `GET /public-inventory?base_url=` | 核对公开目录与测试站点实际提供的资源（含真实 HTTP `.map` 探测） |
+| `POST /incidents` | 上报浏览器异常并回写故障清单，自动私有定位 |
+| `GET /incidents` / `GET /incidents/{id}` | 故障清单与详情（公开资产摘要 + 源码行号） |
+| `POST /incidents/{id}/retry` | 私有映射补齐后恢复处理 |
+| `GET /releases/{id}/assets/{path}` | 旧会话回查其引用资源的归档/在线摘要 |
+
+定位状态三态：`located`（已定位）、`unavailable`（私有资料暂缺，可重试，
+保留当时公开资源标识）、`no_match`（映射存在但确无匹配点，终态）。
+同一发布同位置异常按到达阶段（回滚前/后）去重，重复提交只保留一份。
+
+运行期路径可用环境变量覆盖：`SOURCE_LOCATE_ARCHIVE`、`SOURCE_LOCATE_PUBLIC`、
+`SOURCE_LOCATE_DB`、`SOURCE_LOCATE_HTTP_TIMEOUT`。
+
+### 验收测试
+
+```bash
+cd backend
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pytest tests/test_source_locate.py -q
+```
+
+测试会真实打包两版、起本地静态站点发 HTTP 请求，覆盖先发新版再回滚、
+回滚后才到达的诊断、映射为零、资料缺失与无匹配点分别处理等场景。
